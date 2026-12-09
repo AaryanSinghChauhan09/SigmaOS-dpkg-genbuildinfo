@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 2 source file(s), ~951 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 0
-- **Last commit:** Refresh agent status (25 seconds ago)
-- **Working tree:** clean
+- **Last commit:** dpkg-genbuildinfo: real collect_installed_builddeps closure + field order (2026-12-09)
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
