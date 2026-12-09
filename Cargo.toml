@@ -1,0 +1,19 @@
+[package]
+name = "sigmaos-dpkg-genbuildinfo"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "dpkg-genbuildinfo-compatible .buildinfo generator"
+
+[lib]
+name = "sigmaos_dpkg_genbuildinfo"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dpkg-genbuildinfo"
+path = "src/main.rs"
+
+[dependencies]
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"

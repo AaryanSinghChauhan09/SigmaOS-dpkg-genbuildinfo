@@ -1,0 +1,16 @@
+[component]
+name = "SigmaOS-dpkg-genbuildinfo"
+tier = 2
+stability = "beta"
+language = "rust"
+description = "dpkg-genbuildinfo-compatible .buildinfo generator"
+upstream = []
+
+[contract]
+provides = ["dpkg-genbuildinfo", "sigmaos-dpkg-genbuildinfo"]
+depends_on = []
+
+[maturity]
+status = "Implemented"
+test_evidence = "cargo test"
+next_milestone = "DEB_*_SET buildflags recording, Binary-Only changelogs, build profiles"
