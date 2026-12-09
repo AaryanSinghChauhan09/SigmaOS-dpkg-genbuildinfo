@@ -8,24 +8,27 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-dpkg-genbuildinfo
 - **Description:** dpkg-genbuildinfo-compatible .buildinfo generator
-- **Implementation:** Rust crate — 2 source file(s), ~857 LOC
+- **Implementation:** Rust crate — 2 source file(s), ~951 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 0
-- **Last commit:** log: dpkg-architecture + dpkg-md5sums (6 minutes ago)
-- **Working tree:** 87 uncommitted change(s)
+- **Last commit:** Implement real dpkg-genbuildinfo (62 seconds ago)
+- **Working tree:** clean
 
 ## Connection status
 
-- **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-changelog.git
+- **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-genbuildinfo.git
 - **Unpushed commits:** 0
-- **Registry:** NOT in COMPONENTS.toml
+- **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** dpkg-genbuildinfo, sigmaos-dpkg-genbuildinfo
 - **Depends on:** —
 
 ## AI agent rules for future development
 
-Inspired by: SigmaOS fleet conventions (distro-grade engineering discipline)
+Inspired by: dpkg-genbuildinfo (dpkg-dev)
+- Study the named open-source counterpart(s) for interface,
+  edge-case, and packaging conventions; adopt what fits SigmaOS
+  identity and record deliberate divergences in the wiki.
 Fleet-wide rules (apply to every change in this repo):
 
 - SigmaOS-native code and docs only — no upstream project references;
