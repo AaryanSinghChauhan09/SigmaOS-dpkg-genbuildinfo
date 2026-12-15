@@ -7,9 +7,16 @@ use sigmaos_dpkg_genbuildinfo::{
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+const USAGE: &str = "usage: dpkg-genbuildinfo [--build=type[,...]] [-c control] [-l changelog] [-f files] [-u dir] [-O[out]]";
+
 fn usage() -> ! {
-    eprintln!("usage: dpkg-genbuildinfo [--build=type[,...]] [-c control] [-l changelog] [-f files] [-u dir] [-O[out]]");
+    eprintln!("{USAGE}");
     std::process::exit(2);
+}
+
+fn help() -> ! {
+    println!("{USAGE}");
+    std::process::exit(0);
 }
 
 fn installed_db() -> InstalledDb {
@@ -81,7 +88,7 @@ fn main() -> ExitCode {
                 _ if a.starts_with("-u") => upload_dir = PathBuf::from(&a[2..]),
                 "-O" => output = Some(None),
                 _ if a.starts_with("-O") => output = Some(Some(PathBuf::from(&a[2..]))),
-                "-h" | "--help" => usage(),
+                "-h" | "--help" => help(),
                 "--version" => {
                     println!("dpkg-genbuildinfo (SigmaOS) 0.1.0");
                     return ExitCode::SUCCESS;
