@@ -97,6 +97,7 @@ dependencies = [
 [[package]]
 name = "sigmaos-dpkg-architecture"
 version = "0.1.0"
+source = "git+https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-architecture.git?rev=c77c2806efa03b61cfb2c538a9850bd23e1b821f#c77c2806efa03b61cfb2c538a9850bd23e1b821f"
 
 [[package]]
 name = "sigmaos-dpkg-genbuildinfo"
@@ -112,6 +113,7 @@ dependencies = [
 [[package]]
 name = "sigmaos-dpkg-parsechangelog"
 version = "0.1.0"
+source = "git+https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-parsechangelog.git?rev=8f822b23e87e2d2f652a136daa6e67d3adf4f6f0#8f822b23e87e2d2f652a136daa6e67d3adf4f6f0"
 
 [[package]]
 name = "typenum"

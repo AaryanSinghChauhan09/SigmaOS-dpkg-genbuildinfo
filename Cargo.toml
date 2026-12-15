@@ -17,5 +17,5 @@ path = "src/main.rs"
 md-5 = "0.10"
 sha1 = "0.10"
 sha2 = "0.10"
-sigmaos-dpkg-architecture = { path = "../SigmaOS-dpkg-architecture" }
-sigmaos-dpkg-parsechangelog = { path = "../SigmaOS-dpkg-parsechangelog" }
+sigmaos-dpkg-architecture = { git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-architecture.git", rev = "c77c2806efa03b61cfb2c538a9850bd23e1b821f" }
+sigmaos-dpkg-parsechangelog = { git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-parsechangelog.git", rev = "8f822b23e87e2d2f652a136daa6e67d3adf4f6f0" }
