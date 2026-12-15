@@ -17,6 +17,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           components: clippy, rustfmt
+      - name: Use GNU coreutils for differential tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends --allow-remove-essential coreutils-from-gnu
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
