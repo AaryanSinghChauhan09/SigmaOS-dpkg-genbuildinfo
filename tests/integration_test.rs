@@ -20,7 +20,7 @@ fn files_list_parses_common_and_plain_names() {
     assert_eq!(files.files[0].arch, None);
     assert_eq!(files.files[1].arch.as_deref(), Some("amd64"));
     assert_eq!(
-        files.files[1].attrs.get("arch").map(String::as_str),
+        files.files[1].attrs.get("arch").and_then(|v| v.as_deref()),
         Some("amd64")
     );
     assert_eq!(files.files[2].package, None);

@@ -7,8 +7,7 @@
 //! `generate`, and the non-stdout files-list + output-file update.
 
 use sigmaos_dpkg_genbuildinfo::{
-    die_error, generate, load_files_text, update_files_and_write, usageerr, warn, BuildTypes,
-    FilesList, GenOpts,
+    die_error, generate, update_files_and_write, usageerr, warn, BuildTypes, GenOpts,
 };
 use sigmaos_dpkg_parsechangelog::{
     parse_changelog_range_io, select_entries_io, IoCtx, RangeOptions, IO_FILE, IO_PIPE, IO_STDIN,
@@ -436,28 +435,7 @@ fn main() -> ExitCode {
     };
     let prev = prev_entries.into_iter().next();
 
-    // ---- files list ($dist->load if -e) — warnings print here ----
-    let files_path = PathBuf::from(&fileslistfile);
-    let mut files = FilesList::default();
-    if files_path.exists() {
-        match std::fs::read_to_string(&files_path) {
-            Ok(t) => match load_files_text(&t) {
-                Ok(l) => {
-                    for w in &l.warnings {
-                        warn(PROG, w);
-                    }
-                    files = l;
-                }
-                Err(e) => die_error(PROG, &e),
-            },
-            Err(e) => die_error(
-                PROG,
-                &format!("cannot read {}: {}", fileslistfile, io_err_str_pub(&e)),
-            ),
-        }
-    }
-
-    // ---- generate ----
+    // ---- generate (loads debian/files internally, upstream order) ----
     let opts = GenOpts {
         always_kernel: use_feature.0,
         always_path: use_feature.1,
@@ -468,7 +446,7 @@ fn main() -> ExitCode {
         &control_text,
         &latest,
         prev.as_ref(),
-        &files,
+        &fileslistfile,
         Path::new(&uploadfilesdir),
         build,
         &admindir_path,
@@ -504,7 +482,15 @@ fn main() -> ExitCode {
             .unwrap_or_else(|| o.clone()),
         None => bi.filename.clone(),
     };
-    match update_files_and_write(PROG, &files_path, &bi, &out_path, &entry_filename) {
+    let files_path = PathBuf::from(&fileslistfile);
+    match update_files_and_write(
+        PROG,
+        &files_path,
+        &controlfile,
+        &bi,
+        &out_path,
+        &entry_filename,
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => die_error(PROG, &e),
     }

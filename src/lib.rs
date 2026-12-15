@@ -114,7 +114,8 @@ pub struct DistFile {
     pub filename: String,
     pub section: String,
     pub priority: String,
-    pub attrs: BTreeMap<String, String>,
+    /// `k => v`; `None` reproduces perl's undef from an odd attr list.
+    pub attrs: BTreeMap<String, Option<String>>,
     // parsed from the common <name>_<version>_<arch>.<type> pattern
     pub package: Option<String>,
     pub version: Option<String>,
@@ -215,18 +216,39 @@ fn attr_token_ok(tok: &str) -> bool {
         && v.len() > 1
 }
 
+/// Why a files-list line was rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilesLineErr {
+    /// the `^(\S+) (\S+) (\S+)(attrs)*$` shape did not match
+    Malformed,
+    /// shape matched but `parse_filename` rejected the name
+    BadName,
+}
+
 /// Parse one files-list line:
 /// `^(\S+) (\S+) (\S+)((?:\s+[0-9a-z-]+=\S+)*)$`
-fn parse_files_line(line: &str) -> Option<DistFile> {
+fn parse_files_line(line: &str) -> Result<DistFile, FilesLineErr> {
     // literal single spaces separate the first three fields
-    let (fname, rest) = line.split_once(' ')?;
-    let (section, rest) = rest.split_once(' ')?;
+    let Some((fname, rest)) = line.split_once(' ') else {
+        return Err(FilesLineErr::Malformed);
+    };
+    let Some((section, rest)) = rest.split_once(' ') else {
+        return Err(FilesLineErr::Malformed);
+    };
     let (priority, attrs_str) = match rest.find(' ') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, ""),
     };
-    if fname.is_empty() || section.is_empty() || priority.is_empty() {
-        return None;
+    // perl `(\S+)` fields reject any whitespace, including \r\n tails
+    // left behind by chomp on CRLF input.
+    if fname.is_empty()
+        || section.is_empty()
+        || priority.is_empty()
+        || [fname, section, priority]
+            .iter()
+            .any(|t| t.chars().any(|c| c.is_whitespace()))
+    {
+        return Err(FilesLineErr::Malformed);
     }
     // attrs_str must be "" or a sequence of \s+[0-9a-z-]+=\S+ groups
     if !attrs_str.is_empty() {
@@ -239,13 +261,13 @@ fn parse_files_line(line: &str) -> Option<DistFile> {
                 .map(|(i, _)| i)
                 .unwrap_or(s.len());
             if ws_end == 0 {
-                return None;
+                return Err(FilesLineErr::Malformed);
             }
             s = &s[ws_end..];
             let tok_end = s.find(char::is_whitespace).unwrap_or(s.len());
             let tok = &s[..tok_end];
             if !attr_token_ok(tok) {
-                return None;
+                return Err(FilesLineErr::Malformed);
             }
             s = &s[tok_end..];
             if s.is_empty() {
@@ -254,25 +276,31 @@ fn parse_files_line(line: &str) -> Option<DistFile> {
             // A following group requires \s+ then a token; a
             // whitespace-only tail cannot match -> malformed.
             if s.chars().all(|c| c.is_whitespace()) {
-                return None;
+                return Err(FilesLineErr::Malformed);
             }
         }
     }
-    let mut f = parse_filename(fname)?;
+    let mut f = parse_filename(fname).ok_or(FilesLineErr::BadName)?;
     f.section = section.to_string();
     f.priority = priority.to_string();
-    // attrs: `map { split /=/ } split ' ', $attrs` flattened pairwise —
-    // reproduces the odd-count => undef quirk of the perl hash build.
+    // attrs: `map { split /=/ } split ' ', $attrs` — perl split drops
+    // trailing empty fields, the flattened list pairs into a hash, and
+    // an odd trailing key gets undef (warns on output).
     let mut flat: Vec<&str> = Vec::new();
     for tok in attrs_str.split_whitespace() {
-        flat.extend(tok.split('='));
+        let mut parts: Vec<&str> = tok.split('=').collect();
+        while parts.last() == Some(&"") {
+            parts.pop();
+        }
+        flat.extend(parts);
     }
     let mut i = 0;
-    while i + 1 < flat.len() {
-        f.attrs.insert(flat[i].to_string(), flat[i + 1].to_string());
+    while i < flat.len() {
+        let val = flat.get(i + 1).map(|v| v.to_string());
+        f.attrs.insert(flat[i].to_string(), val);
         i += 2;
     }
-    Some(f)
+    Ok(f)
 }
 
 /// Result-carrying variant: Err(msg) = `error()` die inside load.
@@ -288,7 +316,7 @@ pub fn load_files_text(text: &str) -> Result<FilesList, String> {
     for (i, line) in lines.iter().enumerate() {
         let line = *line;
         match parse_files_line(line) {
-            Some(f) => {
+            Ok(f) => {
                 if out.by_name.contains_key(&f.filename) {
                     out.warnings.push(format!(
                         "duplicate files list entry for file {} (line {})",
@@ -301,12 +329,120 @@ pub fn load_files_text(text: &str) -> Result<FilesList, String> {
                     out.files.push(f);
                 }
             }
-            None => {
+            Err(FilesLineErr::Malformed) => {
                 return Err(format!(
                     "badly formed line in files list file, line {}",
                     i + 1
                 ));
             }
+            Err(FilesLineErr::BadName) => {
+                return Err(format!(
+                    "badly formed file name in files list file, line {}",
+                    i + 1
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `Dpkg::Interface::Storable::load` + `Compression::FileHandle`:
+/// '-' reads stdin raw; a compression extension (.gz/.bz2/.lzma/.xz)
+/// pipes through the matching external decompressor (whose diagnostics
+/// go to our stderr, like the reference's inherited child stderr); a
+/// directory reads as empty (perl `readline` on a dir fh fails
+/// silently); anything else is read verbatim.
+pub fn load_files(path: &str) -> Result<FilesList, String> {
+    if path == "-" {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut buf)
+            .map_err(|e| format!("cannot read {}: {}", path, io_err_str(&e)))?;
+        return load_files_text(&String::from_utf8_lossy(&buf));
+    }
+    let p = Path::new(path);
+    if p.is_dir() {
+        // perl `open` succeeds on a directory and `readline` yields
+        // nothing, but `close($fh)` fails EISDIR → syserr dies here,
+        // before the caller's count check.
+        let e = match fs::read(p) {
+            Err(e) => e,
+            Ok(_) => io::Error::from_raw_os_error(21), // EISDIR on Linux
+        };
+        return Err(format!("cannot close {}: {}", path, io_err_str(&e)));
+    }
+    let comp = compression_for(path);
+    let bytes = if let Some(comp) = comp {
+        decompress_file(path, comp)?
+    } else {
+        match fs::read(p) {
+            Ok(b) => b,
+            Err(e) => {
+                return Err(format!("cannot read {}: {}", path, io_err_str(&e)));
+            }
+        }
+    };
+    load_files_text(&String::from_utf8_lossy(&bytes))
+}
+
+/// `compression_guess_from_filename`: .gz/.bz2/.lzma/.xz.
+fn compression_for(file: &str) -> Option<&'static str> {
+    for (ext, prog) in [
+        ("gz", "gzip"),
+        ("bz2", "bzip2"),
+        ("lzma", "lzma"),
+        ("xz", "xz"),
+    ] {
+        if file.ends_with(&format!(".{}", ext)) {
+            return Some(prog);
+        }
+    }
+    None
+}
+
+fn decompressor_cmd(comp: &str) -> Vec<String> {
+    match comp {
+        "gzip" => vec!["gunzip".into()],
+        "bzip2" => vec!["bunzip2".into()],
+        "lzma" => vec!["unxz".into(), "--format=lzma".into()],
+        "xz" => vec!["unxz".into(), "-T0".into()],
+        _ => vec![],
+    }
+}
+
+/// Spawn the decompressor like `Compression::FileHandle` does: the
+/// child re-opens nothing itself — we feed it the file on stdin and
+/// inherit its stderr so its diagnostics match the reference.
+fn decompress_file(path: &str, comp: &str) -> Result<Vec<u8>, String> {
+    use std::process::{Command, Stdio};
+    let f = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            return Err(format!("cannot read {}: {}", path, io_err_str(&e)));
+        }
+    };
+    let mut cmd = decompressor_cmd(comp);
+    let prog0 = cmd.remove(0);
+    let mut child = Command::new(&prog0)
+        .args(&cmd)
+        .stdin(Stdio::from(f))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn();
+    let mut out = Vec::new();
+    match &mut child {
+        Ok(c) => {
+            if let Some(mut so) = c.stdout.take() {
+                use std::io::Read;
+                let _ = so.read_to_end(&mut out);
+            }
+            let _ = c.wait();
+        }
+        Err(e) => {
+            // exec failure happens in the forked child in the
+            // reference: it prints its own diagnostic and the parent
+            // sees an empty stream.
+            eprintln!("{}: {}", prog0, e);
+            record_errno(e);
         }
     }
     Ok(out)
@@ -1726,15 +1862,16 @@ pub struct GenOpts {
 /// Full `dpkg-genbuildinfo` generation after arg parsing.
 /// `latest`/`prev` are the changelog_parse results (latest entry and
 /// the entry at offset 1 for Binary-Only source versions).
-/// `files`/`files_count` come from the already-loaded files list —
-/// pass an empty FilesList when the file did not exist.
+/// `fileslistfile` is loaded lazily inside, at the same point the
+/// reference calls `$dist->load` (after the .dsc checksum, before the
+/// binary-artifact checksums).
 #[allow(clippy::too_many_arguments)]
 pub fn generate(
     prog: &str,
     control_text: &str,
     latest: &sigmaos_dpkg_parsechangelog::ChangelogEntry,
     prev: Option<&sigmaos_dpkg_parsechangelog::ChangelogEntry>,
-    files: &FilesList,
+    fileslistfile: &str,
     upload_dir: &Path,
     build: BuildTypes,
     admindir: &Path,
@@ -1793,13 +1930,28 @@ pub fn generate(
         archvalues.push("source".to_string());
     }
 
+    // `$dist->load($fileslistfile) if -e $fileslistfile` — after the
+    // .dsc checksum, before the binary-artifact checksums, and
+    // regardless of the selected build types.
+    let mut files = FilesList::default();
+    if Path::new(fileslistfile).exists() {
+        {
+            let l = load_files(fileslistfile)?;
+            for w in &l.warnings {
+                warn(prog, w);
+            }
+            files = l;
+        }
+    }
+    let dist_count = files.count;
+
     if build.has_binary() {
-        if files.count == 0 {
+        if dist_count == 0 {
             return Err(
                 "binary build with no binary artifacts found; .buildinfo is meaningless".into(),
             );
         }
-        for f in sorted_files(files) {
+        for f in sorted_files(&files) {
             if f.filename.ends_with(".buildinfo") {
                 continue;
             }
@@ -2015,36 +2167,47 @@ fn kernel_release_version() -> (String, String) {
 // files-list update for non-stdout output
 // ---------------------------------------------------------------------
 
-/// The non-stdout tail of dpkg-genbuildinfo: lock (skipped), reload
+/// The non-stdout tail of dpkg-genbuildinfo: lock
+/// `debian/control` (or the -c controlfile), reload
 /// the files list, drop stale .buildinfo entries for this package,
 /// append the new one, save `<files>.new` → rename; then write the
 /// buildinfo `<out>.new` → rename.
 pub fn update_files_and_write(
     prog: &str,
     files_path: &Path,
+    controlfile: &str,
     bi: &BuildInfo,
     out_path: &Path,
     entry_filename: &str,
 ) -> Result<(), String> {
+    // Lock `debian/control` (or the -c controlfile when that is
+    // absent) for the duration of the debian/files update, like the
+    // reference's sysopen+file_lock on $lockfile.
+    let lockfile = if Path::new("debian/control").exists() {
+        "debian/control".to_string()
+    } else {
+        controlfile.to_string()
+    };
+    let lockfh = match fs::OpenOptions::new().write(true).open(&lockfile) {
+        Ok(f) => f,
+        Err(e) => {
+            return Err(format!("cannot write {}: {}", lockfile, io_err_str(&e)));
+        }
+    };
+    if let Err(e) = lockfh.lock() {
+        return Err(format!("cannot lock {}: {}", lockfile, io_err_str(&e)));
+    }
+
     // reload files list (warnings already printed by caller's load;
     // perl loads again here — duplicate warnings re-emit)
     let mut list = FilesList::default();
     if files_path.exists() {
-        match fs::read_to_string(files_path) {
-            Ok(t) => {
-                let l = load_files_text(&t)?;
-                for w in &l.warnings {
-                    warn(prog, w);
-                }
-                list = l;
+        {
+            let l = load_files(files_path.to_string_lossy().as_ref())?;
+            for w in &l.warnings {
+                warn(prog, w);
             }
-            Err(e) => {
-                return Err(format!(
-                    "cannot read {}: {}",
-                    files_path.display(),
-                    io_err_str(&e)
-                ))
-            }
+            list = l;
         }
     }
     // remove stale buildinfo entries for this package/arch
@@ -2082,7 +2245,10 @@ pub fn update_files_and_write(
     for f in entries {
         let mut line = format!("{} {} {}", f.filename, f.section, f.priority);
         for (k, v) in &f.attrs {
-            line.push_str(&format!(" {}={}", k, v));
+            if v.is_none() {
+                eprintln!("Use of uninitialized value in concatenation (.) or string at /usr/share/perl5/Dpkg/Dist/Files.pm line 198.");
+            }
+            line.push_str(&format!(" {}={}", k, v.as_deref().unwrap_or("")));
         }
         line.push('\n');
         text.push_str(&line);
@@ -2092,6 +2258,9 @@ pub fn update_files_and_write(
         .map_err(|e| format!("cannot write {}: {}", target_new.display(), io_err_str(&e)))?;
     fs::rename(&target_new, files_path)
         .map_err(|e| format!("install new files list file: {}", io_err_str(&e)))?;
+
+    // release the lock before writing the buildinfo itself
+    drop(lockfh);
 
     // write buildinfo .new → rename
     let out_new = PathBuf::from(format!("{}.new", out_path.display()));
