@@ -1,198 +1,272 @@
 use sigmaos_dpkg_genbuildinfo::*;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+// ------------------------------------------------------------------
+// Unit: files-list parsing (Dpkg::Dist::Files::load)
+// ------------------------------------------------------------------
 
 #[test]
-fn arrange_files_act_parse_assert_fields() {
-    let text = "probe_2.0-1.dsc source optional\nprobe_2.0-1_amd64.deb utils optional arch=amd64\nrawfile.tar.gz utils optional\n";
-    let files = parse_files_list(text).unwrap();
-    assert_eq!(files.len(), 3);
-    assert_eq!(files[0].filename, "probe_2.0-1.dsc");
-    // .dsc has a single underscore -> does NOT match the common
-    // name_version_arch.ext pattern; parsed as a bare filename.
-    assert_eq!(files[0].package, None);
-    assert_eq!(files[0].arch, None);
-    assert_eq!(files[1].arch.as_deref(), Some("amd64"));
+fn files_list_parses_common_and_plain_names() {
+    let text = "probe_2.0-1.dsc source optional\n\
+                probe_2.0-1_amd64.deb utils optional arch=amd64\n\
+                rawfile.tar.gz utils optional\n";
+    let files = load_files_text(text).unwrap();
+    assert_eq!(files.files.len(), 3);
+    assert_eq!(files.files[0].filename, "probe_2.0-1.dsc");
+    // .dsc has a single underscore -> bare filename, no package/arch
+    assert_eq!(files.files[0].package, None);
+    assert_eq!(files.files[0].arch, None);
+    assert_eq!(files.files[1].arch.as_deref(), Some("amd64"));
     assert_eq!(
-        files[1].attrs.get("arch").map(String::as_str),
+        files.files[1].attrs.get("arch").map(String::as_str),
         Some("amd64")
     );
-    assert_eq!(files[2].package, None); // no common pattern -> bare filename
+    assert_eq!(files.files[2].package, None);
 }
 
 #[test]
-fn arrange_changelog_act_parse_assert_version() {
-    let cl = "probe (2.0-1) unstable; urgency=medium\n\n  * thing\n\n -- A <a@b>  Mon, 01 Jan 2024 00:00:00 +0000\n";
-    assert_eq!(
-        parse_changelog_header(cl),
-        Some(("probe".into(), "2.0-1".into()))
-    );
-    let ctl =
-        "Source: probe\nVersion: 9.9\n\nPackage: probe\nArchitecture: amd64\nDescription: x\n y\n";
+fn files_list_rejects_malformed_lines() {
+    assert!(load_files_text("only two\n").is_err());
+    assert!(load_files_text("a b c bad attr!\n").is_err());
+}
+
+// ------------------------------------------------------------------
+// Unit: control field parsing + misc helpers
+// ------------------------------------------------------------------
+
+#[test]
+fn control_fields_parse_source_stanza() {
+    // first paragraph (Source stanza) fields only
+    let ctl = "Source: probe\nVersion: 9.9\nDescription: x\n y\n\nPackage: probe\n";
     let f = parse_control_fields(ctl);
     assert_eq!(f[0].0, "Source");
+    assert_eq!(f[0].1, "probe");
+    assert!(f.iter().any(|(k, _)| k == "Description"));
 }
 
 #[test]
-fn arrange_deps_act_eval_assert_names() {
-    let v = "debhelper-compat (= 13), libfoo-dev (>= 1.0) | libfoo-dev2, cmake [amd64] <nocheck>";
-    // every OR alternative is returned, like dpkg-genbuildinfo's
-    // append_deps ("we cannot know which package was effectively used")
-    assert_eq!(
-        dep_names(v),
-        vec!["debhelper-compat", "libfoo-dev", "libfoo-dev2", "cmake"]
-    );
-    let mut db = InstalledDb::new();
-    db.insert(
-        "debhelper-compat".into(),
-        InstalledPkg {
-            version: "13".into(),
-            deps: vec![],
-            provides: vec![],
-            essential: false,
-        },
-    );
-    db.insert(
-        "cmake".into(),
-        InstalledPkg {
-            version: "3.25".into(),
-            deps: vec![],
-            provides: vec![],
-            essential: false,
-        },
-    );
-    let fields = vec![("Build-Depends".to_string(), v.to_string())];
-    let deps = installed_build_depends(&fields, &["Build-Depends"], &db);
-    assert_eq!(deps, vec!["cmake (= 3.25)", "debhelper-compat (= 13)"]);
+fn omit_epoch_strips_debian_revision_epoch() {
+    assert_eq!(omit_epoch("1:2.0-1"), "2.0-1");
+    assert_eq!(omit_epoch("2.0-1"), "2.0-1");
 }
 
 #[test]
-fn arrange_deps_act_eval_assert_closure_seeds_and_virtual() {
-    // Arrange: essential pkg, build-essential with a dep, virtual provider
-    let mut db = InstalledDb::new();
-    db.insert(
-        "build-essential".into(),
-        InstalledPkg {
-            version: "12.10".into(),
-            deps: vec!["gcc".into()],
-            provides: vec![],
-            essential: false,
-        },
-    );
-    db.insert(
-        "gcc".into(),
-        InstalledPkg {
-            version: "13".into(),
-            deps: vec![],
-            provides: vec![],
-            essential: false,
-        },
-    );
-    db.insert(
-        "debhelper".into(),
-        InstalledPkg {
-            version: "13.14".into(),
-            deps: vec![],
-            provides: vec!["debhelper-compat".into()],
-            essential: false,
-        },
-    );
-    db.insert(
-        "libc6".into(),
-        InstalledPkg {
-            version: "2.39".into(),
-            deps: vec![],
-            provides: vec![],
-            essential: true,
-        },
-    );
-    let fields = vec![(
-        "Build-Depends".to_string(),
-        "debhelper-compat (= 13)".to_string(),
-    )];
+fn dep_simple_parses_name_archqual_and_restrictions() {
+    let d = parse_dep_simple("libfoo-dev:any", true).unwrap();
+    assert_eq!(d.package, "libfoo-dev");
+    assert_eq!(d.archqual.as_deref(), Some("any"));
+    assert!(parse_dep_simple("not a dep", true).is_none());
+    // :native only allowed for build deps
+    assert!(parse_dep_simple("gcc:native", false).is_none());
+    assert!(parse_dep_simple("gcc:native", true).is_some());
+}
 
-    // Act
-    let deps = installed_build_depends(&fields, &["Build-Depends"], &db);
+#[test]
+fn build_types_parse_and_combine() {
+    let b = BuildTypes::from_options("binary,any").unwrap();
+    assert!(b.has_binary());
+    assert!(b.any);
+    assert!(BuildTypes::from_options("bogus").is_err());
+}
 
-    // Assert: essential seed, builtin build-essential seed + its closure,
-    // and the virtual debhelper-compat resolved to its provider.
-    for want in [
-        "build-essential (= 12.10)",
-        "gcc (= 13)",
-        "debhelper (= 13.14)",
-        "libc6 (= 2.39)",
+// ------------------------------------------------------------------
+// E2E: differential vs the reference dpkg-genbuildinfo
+// ------------------------------------------------------------------
+
+const CHANGELOG: &str = "probe (2.0-1) unstable; urgency=medium\n\n  * thing\n\n -- A U Thor <a@b.c>  Mon, 01 Jan 2024 00:00:00 +0000\n\nprobe (1.0-1) unstable; urgency=low\n\n  * init\n\n -- A U Thor <a@b.c>  Sun, 01 Jan 2023 00:00:00 +0000\n";
+
+const CONTROL: &str = "Source: probe\nSection: utils\nPriority: optional\nMaintainer: A U Thor <a@b.c>\nBuild-Depends: debhelper-compat (= 13)\nStandards-Version: 4.6.2\n\nPackage: probe\nArchitecture: amd64\nDepends: libc6 (>= 2.34)\nDescription: test package\n probe desc\n";
+
+const FILES: &str = "probe_2.0-1.dsc source optional\nprobe_2.0-1_amd64.deb utils optional arch=amd64\nprobe_2.0-1_all.deb utils optional arch=all\n";
+
+fn fixture(dir: &Path) {
+    fs::create_dir_all(dir.join("upload")).unwrap();
+    fs::write(dir.join("debian.changelog"), CHANGELOG).unwrap();
+    fs::write(dir.join("control"), CONTROL).unwrap();
+    fs::write(dir.join("files"), FILES).unwrap();
+    for f in [
+        "probe_2.0-1.dsc",
+        "probe_2.0-1_amd64.deb",
+        "probe_2.0-1_all.deb",
     ] {
-        assert!(deps.iter().any(|d| d == want), "missing {}", want);
+        fs::write(dir.join("upload").join(f), b"").unwrap();
     }
-    assert!(!deps.iter().any(|d| d.contains("debhelper-compat")));
+}
+
+/// Normalize fields that legitimately differ between runs/hosts.
+fn normalize(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        if line.starts_with("Build-Date:") {
+            out.push_str("Build-Date: X\n");
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+fn snapshot(dir: &Path) -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    for e in fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            v.extend(snapshot(&p));
+        } else {
+            v.push((
+                p.strip_prefix(dir).unwrap().to_string_lossy().into_owned(),
+                normalize(&fs::read_to_string(&p).unwrap_or_default()),
+            ));
+        }
+    }
+    v.sort();
+    v
+}
+
+fn uniq_base(tag: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    std::env::temp_dir().join(format!(
+        "sig-gbi-{}-{}-{}",
+        tag,
+        std::process::id(),
+        nanos + N.fetch_add(1, Ordering::Relaxed) as u128
+    ))
+}
+
+type Tree = Vec<(String, String)>;
+
+struct PairResult {
+    gnu_tree: Tree,
+    our_tree: Tree,
+    gnu_stdout: String,
+    our_stdout: String,
+    gnu_rc: i32,
+    our_rc: i32,
+}
+
+fn run_pair(args: &[&str]) -> PairResult {
+    let base = uniq_base("run");
+    let _ = fs::remove_dir_all(&base);
+    let ga = base.join("gnu");
+    let oa = base.join("ours");
+    fixture(&ga);
+    fixture(&oa);
+    let g = Command::new("/usr/bin/dpkg-genbuildinfo")
+        .args(args)
+        .current_dir(&ga)
+        .output()
+        .unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_dpkg-genbuildinfo"))
+        .args(args)
+        .current_dir(&oa)
+        .output()
+        .unwrap();
+    let gs = snapshot(&ga);
+    let os = snapshot(&oa);
+    let _ = fs::remove_dir_all(&base);
+    PairResult {
+        gnu_tree: gs,
+        our_tree: os,
+        gnu_stdout: normalize(&String::from_utf8_lossy(&g.stdout)),
+        our_stdout: normalize(&String::from_utf8_lossy(&o.stdout)),
+        gnu_rc: g.status.code().unwrap_or(-1),
+        our_rc: o.status.code().unwrap_or(-1),
+    }
 }
 
 #[test]
-fn arrange_generate_act_build_assert_source_buildinfo() {
-    let dir = std::env::temp_dir().join(format!("gbi-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    // fake .dsc
-    std::fs::write(dir.join("probe_2.0-1.dsc"), "Format: 3.0 (native)\n").unwrap();
-    let control = "Source: probe\nVersion: 2.0-1\nBuild-Depends: debhelper-compat\n\nPackage: probe\nArchitecture: amd64\nDescription: x\n y\n";
-    let changelog =
-        "probe (2.0-1) unstable; urgency=medium\n\n -- A <a@b>  Mon, 01 Jan 2024 00:00:00 +0000\n";
-    let mut db = InstalledDb::new();
-    db.insert(
-        "debhelper-compat".into(),
-        InstalledPkg {
-            version: "13".into(),
-            deps: vec![],
-            provides: vec![],
-            essential: false,
-        },
-    );
-    let bi = generate(
-        control,
-        changelog,
-        &[],
-        &dir,
-        BuildTypes::parse("source").unwrap(),
-        &db,
-    )
-    .unwrap();
-    assert!(bi.text.contains("Format: 1.0"));
-    assert!(bi.text.contains("Architecture: source"));
-    assert!(bi.text.contains("Version: 2.0-1"));
-    assert!(bi.text.contains("probe_2.0-1.dsc"));
-    assert!(bi.text.contains("debhelper-compat (= 13)"));
-    assert_eq!(bi.filename, "probe_2.0-1_source.buildinfo");
-    std::fs::remove_dir_all(&dir).ok();
+fn e2e_default_full_build_matches_reference() {
+    let r = run_pair(&["-ccontrol", "-ldebian.changelog", "-ffiles", "-uupload"]);
+    assert_eq!(r.gnu_rc, r.our_rc);
+    assert_eq!(r.gnu_stdout, r.our_stdout);
+    assert_eq!(r.gnu_tree, r.our_tree, "tree mismatch");
 }
 
 #[test]
-fn arrange_generate_act_build_assert_binary_requires_debs() {
-    let dir = std::env::temp_dir().join(format!("gbi2-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("probe_2.0-1_amd64.deb"), "!<arch>\n").unwrap();
-    let control = "Source: probe\nVersion: 2.0-1\n\nPackage: probe\nArchitecture: amd64\nDescription: x\n y\n";
-    let changelog =
-        "probe (2.0-1) unstable; urgency=medium\n\n -- A <a@b>  Mon, 01 Jan 2024 00:00:00 +0000\n";
-    // no files list -> error like real tool
-    let err = generate(
-        control,
-        changelog,
-        &[],
-        &dir,
-        BuildTypes::parse("binary").unwrap(),
-        &InstalledDb::new(),
-    );
-    assert!(err.is_err());
-    // with files list -> checksums the deb, Binary field set
-    let files = parse_files_list("probe_2.0-1_amd64.deb utils optional\n").unwrap();
-    let bi = generate(
-        control,
-        changelog,
-        &files,
-        &dir,
-        BuildTypes::parse("binary").unwrap(),
-        &InstalledDb::new(),
-    )
-    .unwrap();
-    assert!(bi.text.contains("Binary: probe"));
-    assert!(bi.text.contains("Architecture: amd64"));
-    assert!(bi.text.contains("probe_2.0-1_amd64.deb"));
-    std::fs::remove_dir_all(&dir).ok();
+fn e2e_build_types_match_reference() {
+    for b in ["source", "binary", "any", "all", "full"] {
+        let r = run_pair(&[
+            "-ccontrol",
+            "-ldebian.changelog",
+            "-ffiles",
+            "-uupload",
+            &format!("--build={}", b),
+        ]);
+        assert_eq!(r.gnu_rc, r.our_rc, "--build={}", b);
+        assert_eq!(r.gnu_stdout, r.our_stdout, "--build={}", b);
+        assert_eq!(r.gnu_tree, r.our_tree, "--build={} tree mismatch", b);
+    }
+}
+
+#[test]
+fn e2e_output_file_basename_in_files_list() {
+    // -O<path>: files list gains basename(<path>), output lands there.
+    let r = run_pair(&[
+        "-ccontrol",
+        "-ldebian.changelog",
+        "-ffiles",
+        "-uupload",
+        "-Osub/dir.buildinfo",
+    ]);
+    assert_eq!(r.gnu_rc, r.our_rc);
+    assert_eq!(r.gnu_stdout, r.our_stdout);
+    assert_eq!(r.gnu_tree, r.our_tree);
+}
+
+#[test]
+fn e2e_stdout_output_matches_reference() {
+    let r = run_pair(&[
+        "-ccontrol",
+        "-ldebian.changelog",
+        "-ffiles",
+        "-uupload",
+        "-O",
+    ]);
+    assert_eq!(r.gnu_rc, r.our_rc);
+    assert_eq!(r.gnu_stdout, r.our_stdout, "stdout buildinfo mismatch");
+    assert_eq!(r.gnu_tree, r.our_tree);
+}
+
+#[test]
+fn e2e_error_paths_match_reference() {
+    // unknown option
+    let base = uniq_base("err");
+    let _ = fs::remove_dir_all(&base);
+    let ga = base.join("gnu");
+    let oa = base.join("ours");
+    fixture(&ga);
+    fixture(&oa);
+    for args in [
+        vec!["--bogus"],
+        vec!["--build=bogus"],
+        vec!["-cnonexistent", "-ldebian.changelog"],
+    ] {
+        let g = Command::new("/usr/bin/dpkg-genbuildinfo")
+            .args(&args)
+            .current_dir(&ga)
+            .output()
+            .unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_dpkg-genbuildinfo"))
+            .args(&args)
+            .current_dir(&oa)
+            .output()
+            .unwrap();
+        // program name differs; compare after stripping it
+        let strip = |b: &[u8]| {
+            let s = String::from_utf8_lossy(b).into_owned();
+            s.replace("/usr/bin/dpkg-genbuildinfo", "PROG")
+                .replace("dpkg-genbuildinfo", "PROG")
+        };
+        assert_eq!(strip(&g.stderr), strip(&o.stderr), "args={:?}", args);
+        assert_eq!(g.status.code(), o.status.code(), "args={:?}", args);
+    }
+    let _ = fs::remove_dir_all(&base);
 }
