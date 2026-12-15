@@ -12,5 +12,5 @@ depends_on = []
 
 [maturity]
 status = "Implemented"
-test_evidence = "cargo test"
-next_milestone = "DEB_*_SET buildflags recording, Binary-Only changelogs, build profiles"
+test_evidence = "cargo test (11 incl. differential vs reference); differential harness 73/74 byte-identical vs dpkg-genbuildinfo 1.22.6ubuntu6.6 (sole diff: --version branding)"
+next_milestone = "perl-hash-order edge cases in vendor hooks; exotic compression backends beyond gz/bz2/lzma/xz"
