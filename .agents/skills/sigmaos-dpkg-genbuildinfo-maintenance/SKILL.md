@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dpkg-genbuildinfo-maintenance
-description: Maintain SigmaOS-dpkg-genbuildinfo (system): dpkg-genbuildinfo-compatible .buildinfo generator
+description: "Maintain SigmaOS-dpkg-genbuildinfo (system): dpkg-genbuildinfo-compatible .buildinfo generator"
 ---
 
 # SigmaOS-dpkg-genbuildinfo Maintenance & Parity Skill
