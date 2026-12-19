@@ -54,6 +54,14 @@ install -m 755 "target/${PROFILE}/dpkg-genbuildinfo" \
 install -m 644 debian/copyright \
         "${STAGE}/usr/share/doc/sigmaos-dpkg-genbuildinfo/copyright"
 
+# changelog.Debian.gz — Debian policy changelog for the overlay package.
+{
+    printf '%s (%s) trixie-sigmaos; urgency=medium\n\n' "sigmaos-dpkg-genbuildinfo" "$DEB_VERSION"
+    printf '  * Initial SigmaOS overlay packaging.\n\n'
+    printf ' -- SigmaOS Contributors <sigmaos@users.noreply.github.com>  %s\n' \
+        "$(date -u '+%a, %d %b %Y %H:%M:%S %z')"
+} | gzip -n > "${STAGE}/usr/share/doc/sigmaos-dpkg-genbuildinfo/changelog.Debian.gz"
+
 cat > "${STAGE}/DEBIAN/control" <<EOF
 Package: sigmaos-dpkg-genbuildinfo
 Version: ${DEB_VERSION}
