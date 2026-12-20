@@ -1,6 +1,18 @@
-# SigmaOS-dpkg-genbuildinfo
-SigmaOS component. GPL-3.0-or-later. Rolling release.
-No unsafe code. AAA tests. No secrets in code.
+# SigmaOS-dpkg-genbuildinfo Wiki
+
+Welcome to the SigmaOS-dpkg-genbuildinfo documentation.
+
+dpkg-genbuildinfo-compatible .buildinfo generator.
+
+## Pages
+
+- [dpkg-genbuildinfo_Wiki](dpkg-genbuildinfo_Wiki.md)
+
+## Quick links
+
+- [README](../README.md) — quick-start and usage
+- [COMPONENT.toml](../COMPONENT.toml) — SigmaOS component metadata
+- [STATUS.md](../STATUS.md) — component status and agent notes
 
 ## Debian-track readiness
 
