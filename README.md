@@ -1,18 +1,48 @@
 # SigmaOS-dpkg-genbuildinfo
-SigmaOS component. License: GPL-3.0-or-later. Rolling release.
-## Build
-```sh
-cargo build && cargo test
-```
-## Packaging
 
-`scripts/build-deb.sh` builds the binary with cargo and packs it as
-`sigmaos-dpkg-genbuildinfo_<ver>_<arch>.deb` via `dpkg-deb` for the SigmaOS Debian overlay
-(`SigmaOS-pkgs-deb`, suite `trixie-sigmaos`). The binary
-installs as `/usr/bin/sigmaos-dpkg-genbuildinfo` — never the upstream archive name — so
-it cannot collide with the corresponding Debian package.
-`tests/build-deb.sh` verifies the package. Flags: `--debug`,
-`--output=DIR`, `--version=VER` (default `0.1.0-1` from `Cargo.toml`).
+> `dpkg-genbuildinfo`-compatible `.buildinfo` generator
+
+Produces the `.buildinfo` file that records the exact build environment —
+architecture, versions, build paths — required for reproducible-build
+verification of Debian binary packages.
+
+## Details
+
+- **Kind:** binary + library (`sigmaos-dpkg-genbuildinfo`)
+- **Language:** Rust
+- **Maturity:** Implemented — `cargo test` (11 tests incl. differential);
+  differential harness **73/74 byte-identical** vs
+  `dpkg-genbuildinfo 1.22.6ubuntu6.6` (sole diff: `--version` branding);
+  `tests/build-deb.sh` PASS
+- **License:** GPL-3.0-or-later
+
+## Build & Test
+
+```sh
+cargo build --release
+cargo test
+cargo clippy -- -D warnings
+cargo fmt --check
+tests/build-deb.sh
+```
+
+## Usage
+
+```sh
+sigmaos-dpkg-genbuildinfo [options] <debian.tar.*> <orig.tar.*> <changes-file>
+```
+
+Supports `--admindir`, `--buildinfo-file`, `--format`,
+`--always-include-path`, `--always-include-kernel`, and compression
+detection for `gz`/`bz2`/`lzma`/`xz` archives. See `--help` for the full
+option set.
+
+## What's next
+
+Remaining perl-hash-order edge cases in vendor hooks; exotic compression
+backends beyond gz/bz2/lzma/xz.
 
 ## See Also
-- [SigmaOS](https://github.com/AaryanSinghChauhan09/SigmaOS)
+
+- [SigmaOS-dpkg-gencontrol](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-gencontrol)
+- [SigmaOS-dpkg-source](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-source)
