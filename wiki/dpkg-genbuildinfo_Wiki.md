@@ -6,7 +6,7 @@ dpkg-genbuildinfo-compatible .buildinfo generator
 
 SigmaOS-dpkg-genbuildinfo is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `dpkg-genbuildinfo` `sigmaos-dpkg-genbuildinfo`
+**Provides:** `dpkg-genbuildinfo`, `sigmaos-dpkg-genbuildinfo`
 
 **Depends on:** (none)
 
