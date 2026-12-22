@@ -15,7 +15,7 @@
 
 ## Contract
 
-- Provides:  dpkg-genbuildinfo  sigmaos-dpkg-genbuildinfo
+- Provides:  `dpkg-genbuildinfo`, `sigmaos-dpkg-genbuildinfo`
 - Depends on:  
 - Interconnect hook: `tools-sigmaos.sh`
 
