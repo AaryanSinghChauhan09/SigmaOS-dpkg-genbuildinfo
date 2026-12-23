@@ -210,7 +210,7 @@ checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.38.2 \
 /usr/local/share/perl/5.38.2 /usr/lib/x86_64-linux-gnu/perl5/5.38 \
 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base \
 /usr/lib/x86_64-linux-gnu/perl/5.38 /usr/share/perl/5.38 \
-/usr/local/lib/site_perl) at (eval 12) line 2.\n";
+/usr/local/lib/site_perl) at (eval 14) line 2.\n";
 
 /// perl `\s` for the detect-format scan.
 fn is_pws(c: u8) -> bool {
@@ -369,12 +369,17 @@ fn main() -> ExitCode {
         .unwrap_or_else(BuildTypes::full);
 
     // ---- control file (Dpkg::Control::Info->new) ----
-    let control_text = match std::fs::read_to_string(&controlfile) {
-        Ok(t) => t,
-        Err(e) => die_error(
-            PROG,
-            &format!("cannot read {}: {}", controlfile, io_err_str_pub(&e)),
-        ),
+    // Empty -c value: perl `if $opts{filename}` skips the load.
+    let control_text = if controlfile.is_empty() {
+        String::new()
+    } else {
+        match std::fs::read_to_string(&controlfile) {
+            Ok(t) => t,
+            Err(e) => die_error(
+                PROG,
+                &format!("cannot read {}: {}", controlfile, io_err_str_pub(&e)),
+            ),
+        }
     };
 
     // ---- changelog format: -F override or _changelog_detect_format ----
@@ -466,7 +471,11 @@ fn main() -> ExitCode {
         Some(o) => PathBuf::from(o),
         None => {
             // $outputfile = "$uploadfilesdir/$buildinfo"
-            Path::new(&uploadfilesdir).join(&bi.filename)
+            if uploadfilesdir.is_empty() {
+                PathBuf::from(format!("/{}", bi.filename))
+            } else {
+                Path::new(&uploadfilesdir).join(&bi.filename)
+            }
         }
     };
     // the files-list entry records basename($outputfile), not the

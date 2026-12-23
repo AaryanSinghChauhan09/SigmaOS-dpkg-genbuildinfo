@@ -25,10 +25,10 @@ Use this skill whenever modifying `SigmaOS-dpkg-genbuildinfo` code, tests, manif
 
 ## 2. Current Status
 
-- **Working State:** Implemented — dpkg-genbuildinfo CLI/library present; faithful-port audit pending
-- **Maturity:** Functional; pre-parity-audit
-- **Test Evidence:** 11 cargo tests; differential parity vs installed reference not yet run (tracked in wiki REMAINING_WORK.md P1 queue)
-- **Next Milestone:** Differential-verify against the installed reference tool, then port gaps (see wiki REMAINING_WORK.md)
+- **Working State:** Implemented — faithful port of dpkg-genbuildinfo 1.22.6 complete and differential-verified
+- **Maturity:** Differential-verified vs dpkg-genbuildinfo 1.22.6 (full buildinfo output byte-identical; known edges below)
+- **Test Evidence:** 11/11 cargo tests; differential vs dpkg-genbuildinfo 1.22.6 on synthetic package build tree — all option scenarios byte-identical incl. full .buildinfo output (checksums, Installed-Build-Depends, tainted-by). Fixed 2026-12-23: `(eval N)` diagnostic line number, empty `-c` controlfile (perl falsy skip), empty `-u` upload dir leading-slash join. Known edges: `--version` branding; Build-Date second-boundary diffs without SOURCE_DATE_EPOCH.
+- **Next Milestone:** Re-run differential sweep on dpkg point releases
 - **CI Workflows:** .github/workflows/ci.yml
 - **Git State:** `main` @ 5c54eb6 clean, pushed
 

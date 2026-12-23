@@ -1865,6 +1865,15 @@ pub struct GenOpts {
 /// `fileslistfile` is loaded lazily inside, at the same point the
 /// reference calls `$dist->load` (after the .dsc checksum, before the
 /// binary-artifact checksums).
+/// perl `"$dir/$file"` — empty $dir still yields a leading '/'.
+fn upload_join(dir: &Path, file: &str) -> PathBuf {
+    if dir.as_os_str().is_empty() {
+        PathBuf::from(format!("/{file}"))
+    } else {
+        dir.join(file)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn generate(
     prog: &str,
@@ -1925,7 +1934,7 @@ pub fn generate(
     // .dsc for source builds (not via files list)
     if build.source {
         let dsc = format!("{}_{}.dsc", spackage, sversion);
-        let p = upload_dir.join(&dsc);
+        let p = upload_join(upload_dir, &dsc);
         sums.add_from_path(&p, &dsc)?;
         archvalues.push("source".to_string());
     }
@@ -1967,7 +1976,7 @@ pub fn generate(
                     binaries.insert(pkg.clone());
                 }
             }
-            let p = upload_dir.join(&f.filename);
+            let p = upload_join(upload_dir, &f.filename);
             sums.add_from_path(&p, &f.filename)?;
             if let Some(pt) = &f.package_type {
                 if (pt == "deb" || pt == "udeb") && f.arch.is_some() {
