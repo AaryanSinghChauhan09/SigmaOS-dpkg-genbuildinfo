@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 3 source file(s), ~3046 LOC + 3 shell script(s), ~209 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** fix: define root before repo_of so check resolves deps under set -u (2026-12-22)
+- **Last commit:** docs: expand README with usage, maturity, and agent guidance (2026-12-22)
 - **Working tree:** clean
 
 ## Connection status
