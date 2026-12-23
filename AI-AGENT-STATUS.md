@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-dpkg-genbuildinfo
 - **Description:** dpkg-genbuildinfo-compatible .buildinfo generator
-- **Implementation:** Rust — 3 source file(s), ~3046 LOC + 3 shell script(s), ~209 LOC
+- **Implementation:** Rust — 3 source file(s), ~3064 LOC + 3 shell script(s), ~209 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs: expand README with usage, maturity, and agent guidance (2026-12-22)
+- **Last commit:** fix: close dpkg-genbuildinfo parity gaps found in re-audit (2026-12-23)
 - **Working tree:** clean
 
 ## Connection status
@@ -26,9 +26,9 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## What's next
 
 - **Declared maturity:** `Implemented`
-- **Next milestone:** perl-hash-order edge cases in vendor hooks; exotic compression backends beyond gz/bz2/lzma/xz
-- **Test evidence:** cargo test (11 incl. differential vs reference); differential harness 73/74 byte-identical vs dpkg-genbuildinfo 1.22.6ubuntu6.6 (sole diff: --version branding); tests/build-deb.sh PASS
-- Declared next milestone: perl-hash-order edge cases in vendor hooks; exotic compression backends beyond gz/bz2/lzma/xz
+- **Next milestone:** re-run differential sweep on dpkg point releases
+- **Test evidence:** cargo test 11/11; differential vs dpkg-genbuildinfo 1.22.6 re-verified 2026-12-23 on synthetic build tree: all scenarios byte-identical incl. full .buildinfo output; fixed eval-N diagnostic, empty -c/-u edge cases; tests/build-deb.sh PASS
+- Declared next milestone: re-run differential sweep on dpkg point releases
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
