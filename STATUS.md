@@ -56,9 +56,9 @@ GPL-3.0-or-later, SigmaOS identity, no upstream references, fail-fast, secure de
 ## What's next
 
 - **Declared maturity:** `Implemented`
-- **Next milestone:** perl-hash-order edge cases in vendor hooks; exotic compression backends beyond gz/bz2/lzma/xz
-- **Test evidence:** cargo test (11 incl. differential vs reference); differential harness 73/74 byte-identical vs dpkg-genbuildinfo 1.22.6ubuntu6.6 (sole diff: --version branding); tests/build-deb.sh PASS
-- Declared next milestone: perl-hash-order edge cases in vendor hooks; exotic compression backends beyond gz/bz2/lzma/xz
+- **Next milestone:** re-run differential sweep on dpkg point releases
+- **Test evidence:** cargo test 11/11; differential vs dpkg-genbuildinfo 1.22.6 re-verified 2026-12-23 on synthetic build tree: all scenarios byte-identical incl. full .buildinfo output; fixed eval-N diagnostic, empty -c/-u edge cases; tests/build-deb.sh PASS
+- Declared next milestone: re-run differential sweep on dpkg point releases
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
