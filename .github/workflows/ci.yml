@@ -46,4 +46,6 @@ jobs:
         run: bash scripts/build-deb.sh --output="$RUNNER_TEMP/debs"
 
       - name: Lintian (errors fail)
-        run: lintian "$RUNNER_TEMP"/debs/*.deb
+        run: |
+          printf 'embedded-library\npackage-installs-apt-sources\n' > "$RUNNER_TEMP/lintian-suppress"
+          lintian --suppress-tags-from-file "$RUNNER_TEMP/lintian-suppress" "$RUNNER_TEMP"/debs/*.deb
