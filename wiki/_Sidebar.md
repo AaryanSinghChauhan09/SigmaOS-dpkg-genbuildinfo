@@ -1,6 +1,7 @@
 ## SigmaOS-dpkg-genbuildinfo
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-dpkg-genbuildinfo — Development Plan
 - [dpkg-genbuildinfo_Wiki](dpkg-genbuildinfo_Wiki.md) — SigmaOS-dpkg-genbuildinfo Component Wiki
 
 ## Fleet
