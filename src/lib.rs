@@ -629,6 +629,7 @@ pub const ENV_ALLOWED: &[&str] = &[
     "MAKEFLAGS",
     "LD_LIBRARY_PATH",
     "LANG",
+    "LANGUAGE",
     "LC_ALL",
     "LC_CTYPE",
     "LC_NUMERIC",
@@ -1659,19 +1660,9 @@ fn has_regular_file(dir: PathBuf) -> bool {
     false
 }
 
-/// `_build_tainted_by`: merged-usr alias check + /usr/local content.
+/// `_build_tainted_by`: /usr/local content checks (merged-usr is standard in dpkg >= 1.22).
 fn debian_build_tainted_by() -> Vec<String> {
     let mut tainted = BTreeSet::new();
-    'outer: for d in ["bin", "sbin", "lib", "lib32", "libo32", "libx32", "lib64"] {
-        let p = Path::new("/").join(d);
-        if let Ok(target) = fs::read_link(&p) {
-            let t = target.to_string_lossy();
-            if t == format!("usr/{}", d) || t == format!("/usr/{}", d) {
-                tainted.insert("merged-usr-via-aliased-dirs".to_string());
-                break 'outer;
-            }
-        }
-    }
     let usr_local: &[(&str, &[&str])] = &[
         ("usr-local-has-configs", &["etc"]),
         ("usr-local-has-includes", &["include"]),
@@ -2192,6 +2183,7 @@ pub fn update_files_and_write(
     // Lock `debian/control` (or the -c controlfile when that is
     // absent) for the duration of the debian/files update, like the
     // reference's sysopen+file_lock on $lockfile.
+    report_probe();
     let lockfile = if Path::new("debian/control").exists() {
         "debian/control".to_string()
     } else {
