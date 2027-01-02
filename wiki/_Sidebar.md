@@ -1,6 +1,6 @@
 ## SigmaOS-dpkg-genbuildinfo
 
-- [Home](Home.md) — SigmaOS-dpkg-genbuildinfo Wiki
+- [Home](Home.md)
 - [dpkg-genbuildinfo_Wiki](dpkg-genbuildinfo_Wiki.md) — SigmaOS-dpkg-genbuildinfo Component Wiki
 
 ## Fleet
